@@ -234,7 +234,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const img = UPNG.decode(buffer);
 
-            if (img.frames && img.frames.length > 1) {
+            if (Array.isArray(img.frames) && img.frames.length > 1) {
                 updateResultItem(listEl, { status: 'error', message: i18n[currentLang].errApng });
                 return false;
             }
@@ -372,7 +372,7 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        setTimeout(() => URL.revokeObjectURL(url), 100);
+        setTimeout(() => URL.revokeObjectURL(url), 500);
     }
 
     async function downloadZip(zip) {
