@@ -1,0 +1,10 @@
+*
+
+!.gitignore
+
+!README.md
+!LICENSE
+!NOTICE.md
+
+!index.html
+!optimizer.js

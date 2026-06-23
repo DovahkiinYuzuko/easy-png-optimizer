@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Easy PNG Optimizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        bg: 'var(--bg)',
+                        panel: 'var(--panel)',
+                        text: 'var(--text)',
+                        muted: 'var(--muted)',
+                        accent: 'var(--accent)',
+                        border: 'var(--border)',
+                    },
+                    borderRadius: {
+                        panel: '12px',
+                        input: '10px',
+                    },
+                    fontFamily: {
+                        sans: ['"Segoe UI"', '"Yu Gothic UI"', '"Hiragino Kaku Gothic ProN"', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        :root {
+            --bg: #111111;
+            --panel: #1a1a1a;
+            --text: #eeeeee;
+            --muted: #b5b5b5;
+            --accent: #0ea5e9;
+            --border: #2a2a2a;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: '"Segoe UI"', '"Yu Gothic UI"', '"Hiragino Kaku Gothic ProN"', sans-serif;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+</head>
+<body class="min-h-screen p-8 flex justify-center">
+    <div class="max-w-3xl w-full">
+        <div class="flex justify-end mb-4">
+            <button id="lang-toggle" class="bg-panel border border-border text-xs px-3 py-1 rounded-input hover:border-accent transition text-text font-medium">
+                JA / EN
+            </button>
+        </div>
+
+        <header class="mb-8 text-center">
+            <h1 data-i18n="title" class="text-3xl font-bold tracking-tight">Easy PNG Optimizer</h1>
+            <p data-i18n="subtitle" class="text-muted mt-2">Browser-based PNG optimizer that runs locally</p>
+        </header>
+
+        <div class="bg-panel rounded-panel p-6 border border-border mb-8 shadow-lg">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 data-i18n="modeTitle" class="font-semibold text-lg">Compression Mode</h2>
+                    <p class="text-sm text-muted mt-1" id="mode-description">Quality Priority (Lossless): Preserves colors and optimizes metadata</p>
+                </div>
+                <label class="relative inline-flex items-center cursor-pointer select-none">
+                    <input type="checkbox" id="mode-toggle" class="sr-only peer">
+                    <div class="w-11 h-6 bg-border peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-text after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-accent"></div>
+                </label>
+            </div>
+        </div>
+
+        <div id="drop-area" class="border-2 border-dashed border-border rounded-panel p-12 text-center cursor-pointer hover:border-accent hover:bg-panel transition duration-300 mb-8 relative">
+            <input type="file" id="file-input" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" multiple accept="image/png">
+            <svg class="mx-auto h-12 w-12 text-muted mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"></path>
+            </svg>
+            <p data-i18n="dropText" class="text-lg font-medium">Drop PNG files here</p>
+            <p data-i18n="orText" class="text-sm text-muted mt-2">or click to select files</p>
+        </div>
+
+        <div id="progress-container" class="hidden mb-8">
+            <div class="flex justify-between text-sm mb-2">
+                <span data-i18n="progressTitle">Progress</span>
+                <span id="progress-text">0 / 0</span>
+            </div>
+            <div class="w-full bg-panel rounded-input h-3 overflow-hidden border border-border">
+                <div id="progress-bar" class="bg-accent h-full w-0 transition-all duration-300"></div>
+            </div>
+        </div>
+
+        <div id="dashboard" class="hidden">
+            <h3 data-i18n="resultTitle" class="font-semibold text-lg mb-4 border-b border-border pb-2">Results</h3>
+            <div id="result-list" class="space-y-3">
+                </div>
+        </div>
+    </div>
+
+    <script src="./optimizer.js"></script>
+</body>
+</html>
