@@ -42,6 +42,21 @@
             color: var(--text);
             font-family: '"Segoe UI"', '"Yu Gothic UI"', '"Hiragino Kaku Gothic ProN"', sans-serif;
         }
+        /* 透過PNG確認用の市松模様背景 */
+        .checkered-bg {
+            background-image: 
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%, #2a2a2a),
+                linear-gradient(45deg, #2a2a2a 25%, transparent 25%, transparent 75%, #2a2a2a 75%, #2a2a2a);
+            background-size: 20px 20px;
+            background-position: 0 0, 10px 10px;
+        }
+        .thumbnail-btn {
+            transition: opacity 0.2s;
+        }
+        .thumbnail-btn:hover {
+            opacity: 0.8;
+            cursor: pointer;
+        }
     </style>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/pako/2.1.0/pako.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/upng-js@2.1.0/UPNG.min.js"></script>
@@ -93,9 +108,43 @@
         </div>
 
         <div id="dashboard" class="hidden">
-            <h3 data-i18n="resultTitle" class="font-semibold text-lg mb-4 border-b border-border pb-2">Results</h3>
+            <div class="flex justify-between items-center mb-4 border-b border-border pb-2">
+                <h3 data-i18n="resultTitle" class="font-semibold text-lg">Results</h3>
+                <button id="clear-btn" data-i18n="clearBtn" class="bg-panel border border-border text-xs px-3 py-1 rounded-input hover:border-accent hover:text-text transition font-medium">Clear Results</button>
+            </div>
             <div id="result-list" class="space-y-3">
                 </div>
+        </div>
+    </div>
+
+    <div id="compare-modal" class="fixed inset-0 z-50 hidden bg-black/90 flex items-center justify-center p-4 md:p-8 opacity-0 transition-opacity duration-300">
+        <div class="bg-panel rounded-panel p-4 md:p-6 max-w-6xl w-full border border-border relative flex flex-col max-h-full">
+            <button id="modal-close" class="absolute top-2 right-2 md:top-4 md:right-4 text-muted hover:text-text p-2 z-10 bg-bg rounded-full border border-border md:border-none md:bg-transparent">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+            </button>
+            <div class="text-center mb-4 mt-2 md:mt-0">
+                <h3 id="modal-title" class="text-lg md:text-xl font-bold truncate px-10"></h3>
+                <p id="modal-subtitle" class="text-xs text-accent mt-1 hidden"></p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row gap-4 overflow-y-auto min-h-0">
+                <div class="flex-1 bg-bg p-2 rounded flex flex-col items-center border border-border">
+                    <div class="text-sm font-medium mb-2 text-muted whitespace-nowrap">
+                        <span data-i18n="modalOriginal">Original</span> (<span id="modal-orig-size"></span>)
+                    </div>
+                    <div class="w-full flex-1 flex items-center justify-center checkered-bg rounded overflow-hidden min-h-[200px] md:min-h-0">
+                        <img id="modal-orig-img" class="max-w-full max-h-[35vh] md:max-h-[60vh] object-contain">
+                    </div>
+                </div>
+                <div class="flex-1 bg-bg p-2 rounded flex flex-col items-center border border-border">
+                    <div class="text-sm font-medium mb-2 text-muted whitespace-nowrap">
+                        <span data-i18n="modalOptimized">Optimized</span> (<span id="modal-opt-size"></span>)
+                    </div>
+                    <div class="w-full flex-1 flex items-center justify-center checkered-bg rounded overflow-hidden min-h-[200px] md:min-h-0">
+                        <img id="modal-opt-img" class="max-w-full max-h-[35vh] md:max-h-[60vh] object-contain">
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 

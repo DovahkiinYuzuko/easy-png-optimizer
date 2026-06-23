@@ -9,6 +9,17 @@ document.addEventListener('DOMContentLoaded', () => {
     const dashboard = document.getElementById('dashboard');
     const resultList = document.getElementById('result-list');
     const langToggle = document.getElementById('lang-toggle');
+    const clearBtn = document.getElementById('clear-btn');
+
+    // Modal elements
+    const modal = document.getElementById('compare-modal');
+    const modalClose = document.getElementById('modal-close');
+    const modalTitle = document.getElementById('modal-title');
+    const modalSubtitle = document.getElementById('modal-subtitle');
+    const modalOrigImg = document.getElementById('modal-orig-img');
+    const modalOptImg = document.getElementById('modal-opt-img');
+    const modalOrigSize = document.getElementById('modal-orig-size');
+    const modalOptSize = document.getElementById('modal-opt-size');
 
     // 多言語マッピング
     const i18n = {
@@ -22,12 +33,18 @@ document.addEventListener('DOMContentLoaded', () => {
             orText: "or click to select files",
             progressTitle: "Progress",
             resultTitle: "Results",
+            clearBtn: "Clear Results",
             statusIdle: "Ready",
             statusProcessing: "Processing...",
             statusSuccess: "Success",
+            statusSkipped: "Skipped",
             statusError: "Error",
             errInvalid: "Unsupported or corrupted file",
             errApng: "APNG is not supported",
+            msgSkipped: "Skipped (size increased)",
+            modalOriginal: "Original",
+            modalOptimized: "Optimized",
+            modalSkippedMsg: "The original image was retained because optimization increased the file size."
         },
         ja: {
             title: "お手軽PNGオプティマイザー",
@@ -39,12 +56,18 @@ document.addEventListener('DOMContentLoaded', () => {
             orText: "またはクリックしてファイルを選択",
             progressTitle: "処理進捗",
             resultTitle: "処理結果",
+            clearBtn: "結果をクリア",
             statusIdle: "待機",
             statusProcessing: "処理中",
             statusSuccess: "完了",
+            statusSkipped: "スキップ",
             statusError: "エラー",
             errInvalid: "非対応または破損したファイルです",
             errApng: "アニメーションPNGには非対応です",
+            msgSkipped: "サイズ超過のためスキップ（元ファイルを維持）",
+            modalOriginal: "オリジナル",
+            modalOptimized: "最適化後",
+            modalSkippedMsg: "最適化によりファイルサイズが増加したため、元の画像を維持しました。"
         }
     };
 
@@ -52,6 +75,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let queue = [];
     let isProcessing = false;
     let hideProgressTimeout = null;
+    let activeUrls = []; // メモリ解放用のオブジェクトURL管理配列
 
     // 言語UIの更新
     function updateLanguageUI() {
@@ -79,13 +103,18 @@ document.addEventListener('DOMContentLoaded', () => {
         updateLanguageUI();
     });
 
-    // モード切替イベント
     modeToggle.addEventListener('change', updateModeDescription);
-
-    // 初期言語設定の適用
     updateLanguageUI();
 
-    // ドラッグ＆ドロップのイベント制御
+    // クリアボタンイベント（メモリを完全に解放する）
+    clearBtn.addEventListener('click', () => {
+        activeUrls.forEach(url => URL.revokeObjectURL(url));
+        activeUrls = [];
+        resultList.innerHTML = '';
+        dashboard.classList.add('hidden');
+        progressContainer.classList.add('hidden');
+    });
+
     ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
         dropArea.addEventListener(eventName, preventDefaults, false);
     });
@@ -142,7 +171,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
         isProcessing = true;
         
-        // 進捗隠しタイマーの競合を防ぐ
         if (hideProgressTimeout) {
             clearTimeout(hideProgressTimeout);
             hideProgressTimeout = null;
@@ -157,7 +185,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const zip = isMulti ? new JSZip() : null;
         let successCount = 0;
 
-        // 進捗バーの初期化
         updateProgress(0, currentBatch.length);
 
         for (let i = 0; i < currentBatch.length; i++) {
@@ -189,7 +216,6 @@ document.addEventListener('DOMContentLoaded', () => {
     async function processSingleFile(item, listEl, zip) {
         const { file } = item;
 
-        // 拡張子チェック
         if (!file.name.toLowerCase().endsWith('.png') || file.size === 0) {
             updateResultItem(listEl, { status: 'error', message: i18n[currentLang].errInvalid });
             return false;
@@ -200,7 +226,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const buffer = await file.arrayBuffer();
 
-            // マジックバイトの確認（先頭8バイトがPNGのシグネチャと一致するか）
             const header = new Uint8Array(buffer.slice(0, 8));
             const PNG_MAGIC = [137, 80, 78, 71, 13, 10, 26, 10];
             if (!PNG_MAGIC.every((b, i) => header[i] === b)) {
@@ -209,14 +234,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const img = UPNG.decode(buffer);
 
-            // APNGのブロック
-            if (img.frames.length > 1) {
+            if (img.frames && img.frames.length > 1) {
                 updateResultItem(listEl, { status: 'error', message: i18n[currentLang].errApng });
                 return false;
             }
 
             const rgba = UPNG.toRGBA8(img)[0];
-
             const colors = modeToggle.checked ? 256 : 0;
             const optimizedBuffer = UPNG.encode([rgba], img.width, img.height, colors);
             
@@ -224,26 +247,42 @@ document.addEventListener('DOMContentLoaded', () => {
             
             const originalSize = file.size;
             const optimizedSize = optimizedBlob.size;
-            const ratio = ((1 - (optimizedSize / originalSize)) * 100).toFixed(1);
+            
+            const isSkipped = optimizedSize >= originalSize;
+            const finalBlob = isSkipped ? file : optimizedBlob;
+            const finalSize = isSkipped ? originalSize : optimizedSize;
+            
+            const originalUrl = URL.createObjectURL(file);
+            const optimizedUrl = URL.createObjectURL(optimizedBlob);
+            activeUrls.push(originalUrl, optimizedUrl); // 解放キューに登録
+            
+            const previewUrl = isSkipped ? originalUrl : optimizedUrl;
+            const ratio = isSkipped ? "0.0" : ((1 - (optimizedSize / originalSize)) * 100).toFixed(1);
 
-            // サムネイル生成（Base64をやめてObjectURLを使用。メモリ効率UP）
-            const previewUrl = URL.createObjectURL(optimizedBlob);
-
-            updateResultItem(listEl, {
-                status: 'success',
+            const resultData = {
+                status: isSkipped ? 'skipped' : 'success',
                 originalSize,
-                optimizedSize,
+                optimizedSize: finalSize,
+                encodedSize: optimizedSize,
                 ratio,
-                preview: previewUrl
-            });
+                preview: previewUrl,
+                originalUrl,
+                optimizedUrl,
+                fileName: file.name,
+                isSkipped
+            };
 
-            // 単一DL時とZIP格納時でファイル名を統一
-            const optimizedFileName = file.name.replace(/\.png$/i, '_optimized.png');
+            updateResultItem(listEl, resultData);
+
+            // スキップされた場合は元のファイル名、成功時は_optimizedを付与
+            const optimizedFileName = isSkipped 
+                ? file.name 
+                : file.name.replace(/\.png$/i, '_optimized.png');
 
             if (zip) {
-                zip.file(optimizedFileName, optimizedBlob);
+                zip.file(optimizedFileName, finalBlob);
             } else {
-                downloadBlob(optimizedBlob, optimizedFileName);
+                downloadBlob(finalBlob, optimizedFileName);
             }
 
             return true;
@@ -260,9 +299,8 @@ document.addEventListener('DOMContentLoaded', () => {
         div.id = `item-${item.id}`;
         div.className = 'bg-panel rounded-panel p-4 border border-border flex items-center gap-4';
         
-        // XSS対策のため、ファイル名部分は後から textContent で安全に挿入する
         div.innerHTML = `
-            <div class="w-12 h-12 bg-bg rounded overflow-hidden flex-shrink-0 flex items-center justify-center border border-border">
+            <div class="w-12 h-12 bg-bg rounded overflow-hidden flex-shrink-0 flex items-center justify-center border border-border thumb-container">
                 <span class="text-xs text-muted thumbnail-placeholder">${i18n[currentLang].statusIdle}</span>
             </div>
             <div class="flex-grow min-w-0">
@@ -276,29 +314,42 @@ document.addEventListener('DOMContentLoaded', () => {
             </div>
         `;
         
-        // ファイル名を安全にテキストとして挿入
         div.querySelector('.file-name-container').textContent = item.file.name;
-
         return div;
     }
 
     function updateResultItem(el, data) {
         const statusText = el.querySelector('.status-text');
         const statusBadge = el.querySelector('.status-badge');
-        const thumbContainer = el.firstElementChild;
+        const thumbContainer = el.querySelector('.thumb-container');
 
         if (data.status === 'processing') {
             statusBadge.innerHTML = `<span class="px-2 py-1 bg-accent/20 text-accent rounded text-xs border border-accent/30">${i18n[currentLang].statusProcessing}</span>`;
             statusText.innerHTML = `<span>${i18n[currentLang].statusProcessing}</span>`;
             thumbContainer.innerHTML = `<span class="text-xs text-accent">...</span>`;
         } 
-        else if (data.status === 'success') {
-            statusBadge.innerHTML = `<span class="px-2 py-1 bg-green-900/50 text-green-400 rounded text-xs border border-green-800">${i18n[currentLang].statusSuccess}</span>`;
-            statusText.innerHTML = `
-                <span>${formatBytes(data.originalSize)} ➔ <span class="text-text">${formatBytes(data.optimizedSize)}</span></span>
-                <span class="text-accent font-semibold">-${data.ratio}%</span>
-            `;
-            thumbContainer.innerHTML = `<img src="${data.preview}" class="w-full h-full object-cover" alt="preview">`;
+        else if (data.status === 'success' || data.status === 'skipped') {
+            const badgeClass = data.status === 'skipped' 
+                ? 'bg-yellow-900/50 text-yellow-400 border-yellow-800' 
+                : 'bg-green-900/50 text-green-400 border-green-800';
+            const badgeText = data.status === 'skipped' ? i18n[currentLang].statusSkipped : i18n[currentLang].statusSuccess;
+
+            statusBadge.innerHTML = `<span class="px-2 py-1 ${badgeClass} rounded text-xs border">${badgeText}</span>`;
+            
+            if (data.status === 'skipped') {
+                statusText.innerHTML = `<span class="text-yellow-400/80">${i18n[currentLang].msgSkipped}</span>`;
+            } else {
+                statusText.innerHTML = `
+                    <span>${formatBytes(data.originalSize)} ➔ <span class="text-text">${formatBytes(data.optimizedSize)}</span></span>
+                    <span class="text-accent font-semibold">-${data.ratio}%</span>
+                `;
+            }
+
+            // サムネイルの表示をobject-containに変更し、画像全体の視認性を確保
+            thumbContainer.innerHTML = `<img src="${data.preview}" class="w-full h-full object-contain checkered-bg" alt="preview">`;
+            thumbContainer.classList.add('thumbnail-btn');
+            
+            thumbContainer.onclick = () => openModal(data);
         } 
         else if (data.status === 'error') {
             statusBadge.innerHTML = `<span class="px-2 py-1 bg-red-900/50 text-red-400 rounded text-xs border border-red-800">${i18n[currentLang].statusError}</span>`;
@@ -321,13 +372,11 @@ document.addEventListener('DOMContentLoaded', () => {
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        // Safari対策のため、余裕を持たせて1秒後にURLを解放
-        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        setTimeout(() => URL.revokeObjectURL(url), 100);
     }
 
     async function downloadZip(zip) {
         const content = await zip.generateAsync({ type: 'blob' });
-        
         const now = new Date();
         const yyyy = now.getFullYear();
         const mm = String(now.getMonth() + 1).padStart(2, '0');
@@ -335,7 +384,6 @@ document.addEventListener('DOMContentLoaded', () => {
         const hh = String(now.getHours()).padStart(2, '0');
         const min = String(now.getMinutes()).padStart(2, '0');
         const ss = String(now.getSeconds()).padStart(2, '0');
-        
         const filename = `optimized_${yyyy}${mm}${dd}_${hh}${min}${ss}.zip`;
         downloadBlob(content, filename);
     }
@@ -348,4 +396,41 @@ document.addEventListener('DOMContentLoaded', () => {
         const i = Math.floor(Math.log(bytes) / Math.log(k));
         return `${parseFloat((bytes / Math.pow(k, i)).toFixed(dm))} ${sizes[i]}`;
     }
+
+    // Modal Control
+    function openModal(data) {
+        modalTitle.textContent = data.fileName;
+        modalOrigImg.src = data.originalUrl;
+        modalOptImg.src = data.optimizedUrl;
+        modalOrigSize.textContent = formatBytes(data.originalSize);
+
+        if (data.isSkipped) {
+            // 三項演算子のバグを修正し、スキップ時でも大きくなった試行サイズを表示して比較可能にする
+            modalOptSize.textContent = `${formatBytes(data.encodedSize)} (${currentLang === 'en' ? 'Increased' : 'サイズ増加'})`;
+            modalSubtitle.textContent = i18n[currentLang].modalSkippedMsg;
+            modalSubtitle.classList.remove('hidden');
+        } else {
+            modalOptSize.textContent = formatBytes(data.optimizedSize);
+            modalSubtitle.classList.add('hidden');
+        }
+
+        modal.classList.remove('hidden');
+        setTimeout(() => {
+            modal.classList.remove('opacity-0');
+        }, 10);
+    }
+
+    function closeModal() {
+        modal.classList.add('opacity-0');
+        setTimeout(() => {
+            modal.classList.add('hidden');
+            modalOrigImg.src = '';
+            modalOptImg.src = '';
+        }, 300);
+    }
+
+    modalClose.addEventListener('click', closeModal);
+    modal.addEventListener('click', (e) => {
+        if (e.target === modal) closeModal();
+    });
 });
